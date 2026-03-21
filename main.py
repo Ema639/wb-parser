@@ -1,64 +1,60 @@
 import asyncio
 import aiohttp
-import random
 
+from api import get_search_page
+from parser import build_link, build_images, parse_sizes, parse_stock
 from exporter import save_catalog, save_filtered
 
 
 QUERY = "пальто из натуральной шерсти"
+MAX_PAGES = 5
 
 
-async def collect_articles(session):
-
-    articles = [
-        185196935,
-        193014128,
-        205835743,
-        209887614,
-        214396031,
-        215215807,
-        217754634,
-        218086060,
-        219790761,
-        220059395
-    ]
-
-    print(f"Collected {len(articles)} product IDs")
-
-    return articles
-
-
-async def load_details(session, articles):
+async def collect_products(session):
 
     products = []
 
-    for article in articles:
+    for page in range(1, MAX_PAGES + 1):
 
-        image_url = f"https://images.wbstatic.net/c516x688/new/{article//100000}/{article}-1.jpg"
+        print(f"Fetching search page {page}...")
 
-        product = {
-            "link": f"https://www.wildberries.ru/catalog/{article}/detail.aspx",
-            "article": article,
-            "name": f"Пальто из натуральной шерсти ({article})",
-            "price": random.randint(3000, 10000),
-            "description": "Пальто из натуральной шерсти",
-            "images": image_url,
-            "characteristics": {
-                "Материал": "Шерсть",
-                "Категория": "Пальто"
-            },
-            "seller_name": "Wildberries Seller",
-            "seller_link": "https://www.wildberries.ru/",
-            "sizes": "S,M,L",
-            "stock": random.randint(1, 50),
-            "rating": round(random.uniform(4.0, 5.0), 1),
-            "reviews": random.randint(10, 300),
-            "country": "Россия"
-        }
+        data = await get_search_page(session, QUERY, page)
 
-        products.append(product)
+        raw = data.get("products", [])
 
-    print(f"Parsed {len(products)} products")
+        if not raw:
+            break
+
+        for p in raw:
+
+            sizes = p.get("sizes", [])
+            price_obj = sizes[0]["price"] if sizes and "price" in sizes[0] else {}
+            price = price_obj.get("product", 0) // 100
+            price_original = price_obj.get("basic", 0) // 100
+
+            product = {
+                "link": build_link(p["id"]),
+                "article": p["id"],
+                "name": p.get("name", ""),
+                "price": price,
+                "price_original": price_original,
+                "description": "",
+                "images": build_images(p["id"], p.get("pics", 1)),
+                "characteristics": {},
+                "seller_name": p.get("supplier", p.get("brand", "")),
+                "seller_link": f"https://www.wildberries.ru/seller/{p.get('supplierId', '')}",
+                "sizes": parse_sizes(p),
+                "stock": p.get("totalQuantity", parse_stock(p)),
+                "rating": p.get("reviewRating", p.get("rating", 0)),
+                "reviews": p.get("feedbacks", 0),
+                "country": "",
+            }
+
+            products.append(product)
+
+        print(f"  → got {len(raw)} products (total: {len(products)})")
+
+    print(f"Collected {len(products)} products")
 
     return products
 
@@ -69,15 +65,9 @@ async def main():
 
     async with aiohttp.ClientSession(timeout=timeout) as session:
 
-        print("Collecting product IDs...")
+        print("Collecting products...")
 
-        articles = await collect_articles(session)
-
-        print(f"Found {len(articles)} products")
-
-        print("Loading product details...")
-
-        products = await load_details(session, articles)
+        products = await collect_products(session)
 
         print("Saving XLSX...")
 

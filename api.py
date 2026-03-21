@@ -3,7 +3,6 @@ import asyncio
 import random
 
 SEARCH_URL = "https://search.wb.ru/exactmatch/ru/common/v4/search"
-DETAIL_URL = "https://card.wb.ru/cards/detail"
 
 headers = {
     "Accept": "*/*",
@@ -28,9 +27,10 @@ async def fetch(session, url, params):
                     await asyncio.sleep(wait)
                     continue
 
-                r.raise_for_status()
+                if not r.ok:
+                    return {}
 
-                return await r.json()
+                return await r.json(content_type=None)
 
         except aiohttp.ClientError:
 
@@ -51,17 +51,3 @@ async def get_search_page(session, query, page):
     }
 
     return await fetch(session, SEARCH_URL, params)
-
-
-async def get_product_details(session, ids):
-
-    params = {
-        "appType": 1,
-        "curr": "rub",
-        "dest": -1257786,
-        "spp": 30,
-        "regions": "80,64,38,4,115,83,33,70,82,69,86",
-        "nm": ",".join(map(str, ids))
-    }
-
-    return await fetch(session, DETAIL_URL, params)

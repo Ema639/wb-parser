@@ -20,8 +20,7 @@ def save_filtered(products):
 
     filtered = df[
         (df["rating"] >= 4.5) &
-        (df["price"] <= 10000) &
-        (df["country"] == "Россия")
+        (df["price"] <= 10000)
     ]
 
     filtered.to_excel("filtered_catalog.xlsx", index=False)
